@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   BarChart3, 
   Printer, 
@@ -9,19 +9,38 @@ import {
   Filter,
   Layers,
   Wrench,
-  Radio
+  Radio,
+  AlertTriangle
 } from 'lucide-react';
-import { buildingService } from '../services/buildingService';
-import { sensorService } from '../services/sensorService';
-import type { BuildingRecord } from '../types/building';
+import { buildingRepository, sensorRepository } from '../repositories';
+import { STATUTORY_DISCLAIMER } from '../config/sensorThresholds';
+import type { BuildingRecord, SensorSession } from '../types/building';
 
 export const ReportsPage: React.FC = () => {
-  const buildings = buildingService.getAll();
-  const [selectedBuildingId, setSelectedBuildingId] = useState<string>(buildings[0]?.id || '');
+  const [buildings, setBuildings] = useState<BuildingRecord[]>([]);
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string>('');
   const [reportType, setReportType] = useState<'lifecycle' | 'inspections' | 'maintenance' | 'sensors' | 'summary'>('lifecycle');
+  const [sessions, setSessions] = useState<SensorSession[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const list = buildingRepository.getAll();
+    setBuildings(list);
+    if (list.length > 0) {
+      setSelectedBuildingId(list[0].id);
+    }
+    setLoading(false);
+  }, []);
 
   const building = buildings.find(b => b.id.toUpperCase() === selectedBuildingId.toUpperCase()) || buildings[0];
-  const sessions = building ? sensorService.getSessionsForBuilding(building.id) : [];
+
+  useEffect(() => {
+    if (building) {
+      setSessions(sensorRepository.getSessionsForBuilding(building.id));
+    } else {
+      setSessions([]);
+    }
+  }, [building?.id]);
 
   const handlePrint = () => {
     window.print();
@@ -242,6 +261,10 @@ export const ReportsPage: React.FC = () => {
                   </div>
                 ))
               )}
+              <div className="p-3 bg-amber-50/70 border border-amber-200 rounded text-[10px] text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                <span><strong>Statutory Engineering Disclaimer:</strong> {STATUTORY_DISCLAIMER}</span>
+              </div>
             </div>
           )}
 

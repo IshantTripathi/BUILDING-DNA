@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Shield
 } from 'lucide-react';
-import { buildingService } from '../services/buildingService';
+import { buildingRepository } from '../repositories';
 import type { BuildingRecord } from '../types/building';
 import { StatusBadge } from '../components/common/StatusBadge';
 
@@ -25,7 +25,7 @@ export const PublicBuildingPage: React.FC = () => {
 
   useEffect(() => {
     if (buildingId) {
-      const found = buildingService.getById(buildingId);
+      const found = buildingRepository.getById(buildingId);
       setBuilding(found || null);
     }
     setLoading(false);

@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   Activity
 } from 'lucide-react';
-import { buildingService } from '../services/buildingService';
+import { buildingRepository } from '../repositories';
 import { useAuth } from '../auth/AuthProvider';
 import type { BuildingRecord } from '../types/building';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -24,7 +24,7 @@ export const LandingPage: React.FC = () => {
   const [recentBuildings, setRecentBuildings] = useState<BuildingRecord[]>([]);
 
   useEffect(() => {
-    const list = buildingService.getAll();
+    const list = buildingRepository.getAll();
     setRecentBuildings(list.slice(0, 5));
   }, []);
 

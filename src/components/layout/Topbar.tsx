@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
   Menu, 
@@ -10,8 +10,8 @@ import {
   ExternalLink,
   ChevronDown
 } from 'lucide-react';
-import { buildingService } from '../../services/buildingService';
-import { noticeService } from '../../services/noticeService';
+import { noticeRepository } from '../../repositories';
+import type { NoticeRecord } from '../../types/notice';
 import { useAuth } from '../../auth/AuthProvider';
 import { GlobalSearchModal } from '../common/GlobalSearchModal';
 
@@ -24,8 +24,11 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
   const { user } = useAuth();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
+  const [openNotices, setOpenNotices] = useState<NoticeRecord[]>([]);
 
-  const openNotices = noticeService.getOpen();
+  useEffect(() => {
+    setOpenNotices(noticeRepository.getOpen());
+  }, [location.pathname]);
 
   // Compute clean breadcrumb/title from path
   const getTitle = () => {

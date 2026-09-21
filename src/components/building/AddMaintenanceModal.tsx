@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Wrench, AlertCircle, DollarSign, Calendar } from 'lucide-react';
 import { MaintenanceCategory, MaintenanceStatus } from '../../types/building';
-import { storageService } from '../../services/storage';
+import { maintenanceRepository } from '../../repositories';
 
 interface AddMaintenanceModalProps {
   buildingId: string;
@@ -42,7 +42,8 @@ export const AddMaintenanceModal: React.FC<AddMaintenanceModalProps> = ({
     setError('');
 
     try {
-      storageService.addMaintenance(buildingId, {
+      maintenanceRepository.create(buildingId, {
+        buildingId,
         date,
         category,
         description: description.trim(),

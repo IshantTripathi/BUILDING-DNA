@@ -152,8 +152,11 @@ export const SignupPage: React.FC = () => {
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded text-xs focus:bg-white focus:ring-1 focus:ring-blue-600 font-medium"
               >
                 <option value="Inspector">Inspector (Field Audits & Telemetry)</option>
-                <option value="Administrator">Administrator (Full Portfolio Management)</option>
+                <option value="Manager">Department Manager / Desk Officer</option>
               </select>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Note: Administrator accounts with root portfolio authorizations are provisioned by the civic systems directorate.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

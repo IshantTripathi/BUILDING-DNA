@@ -9,13 +9,14 @@ import {
   Building2, 
   RotateCcw,
   Calendar,
-  AlertTriangle
+  AlertTriangle,
+  Download
 } from 'lucide-react';
-import { inspectionService } from '../services/inspectionService';
-import { buildingService } from '../services/buildingService';
+import { inspectionRepository, buildingRepository } from '../repositories';
 import type { InspectionRecord, BuildingRecord, InspectionResult, InspectionType } from '../types/building';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { AddInspectionModal } from '../components/building/AddInspectionModal';
+import { exportToCSV } from '../utils/csvExport';
 
 export const InspectionsPage: React.FC = () => {
   const [inspections, setInspections] = useState<InspectionRecord[]>([]);
@@ -28,8 +29,8 @@ export const InspectionsPage: React.FC = () => {
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('');
 
   const loadData = () => {
-    setInspections(inspectionService.getAll());
-    const bList = buildingService.getAll();
+    setInspections(inspectionRepository.getAll());
+    const bList = buildingRepository.getAll();
     setBuildings(bList);
     if (bList.length > 0 && !selectedBuildingId) {
       setSelectedBuildingId(bList[0].id);
@@ -59,6 +60,21 @@ export const InspectionsPage: React.FC = () => {
     });
   }, [inspections, query, selectedResult, selectedType]);
 
+  const handleExportCSV = () => {
+    exportToCSV('inspections_ledger', filtered, [
+      { header: 'Inspection ID', accessor: i => i.id },
+      { header: 'Building ID', accessor: i => i.buildingId },
+      { header: 'Building Name', accessor: i => i.buildingName || '' },
+      { header: 'Date', accessor: i => i.date },
+      { header: 'Audit Type', accessor: i => i.type },
+      { header: 'Inspector / Agency', accessor: i => i.inspector },
+      { header: 'Audit Result', accessor: i => i.result },
+      { header: 'Observations', accessor: i => i.observations },
+      { header: 'Action Mandated', accessor: i => i.actionRequired },
+      { header: 'Next Inspection Due', accessor: i => i.nextInspectionDate }
+    ]);
+  };
+
   return (
     <div className="space-y-4">
       {/* Page Header */}
@@ -72,13 +88,24 @@ export const InspectionsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-xs transition-colors self-start sm:self-auto"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Add Inspection</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md shadow-2xs transition-colors"
+            title="Download CSV report"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export CSV</span>
+          </button>
+
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-xs transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Inspection</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -117,11 +144,16 @@ export const InspectionsPage: React.FC = () => {
             <option value="Electrical & Systems">Electrical & Systems</option>
             <option value="Sanitary & Plumbing">Sanitary & Plumbing</option>
             <option value="Occupancy Audit">Occupancy Audit</option>
+            <option value="Instrument Telemetry">Instrument Telemetry</option>
           </select>
 
           {(query || selectedResult !== 'All' || selectedType !== 'All') && (
             <button
-              onClick={() => { setQuery(''); setSelectedResult('All'); setSelectedType('All'); }}
+              onClick={() => {
+                setQuery('');
+                setSelectedResult('All');
+                setSelectedType('All');
+              }}
               className="text-slate-500 hover:text-slate-800 underline px-1 py-1"
             >
               Reset
@@ -130,75 +162,70 @@ export const InspectionsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Inspections Table (Section 13 from Prompt) */}
+      {/* Inspections Table */}
       <div className="bg-white rounded-lg border border-slate-200 shadow-xs overflow-hidden">
         <div className="px-5 py-2.5 bg-slate-50/60 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-          <span>Displaying <strong className="text-slate-800 font-mono">{filtered.length}</strong> recorded audits</span>
-          <span>Full portfolio compliance ledger</span>
+          <span>Displaying <strong className="text-slate-800 font-mono">{filtered.length}</strong> statutory audit entries</span>
+          <span>Official Inspection Ledger</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
             <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider text-[10px]">
               <tr>
-                <th scope="col" className="px-5 py-2.5">Building</th>
-                <th scope="col" className="px-4 py-2.5">Inspection ID</th>
-                <th scope="col" className="px-4 py-2.5">Date</th>
-                <th scope="col" className="px-4 py-2.5">Inspector / Agency</th>
-                <th scope="col" className="px-4 py-2.5">Type</th>
-                <th scope="col" className="px-4 py-2.5">Result</th>
-                <th scope="col" className="px-4 py-2.5">Next Audit</th>
-                <th scope="col" className="px-5 py-2.5 text-right">Action</th>
+                <th className="px-5 py-2.5">Audit Code</th>
+                <th className="px-4 py-2.5">Building</th>
+                <th className="px-4 py-2.5">Date</th>
+                <th className="px-4 py-2.5">Category</th>
+                <th className="px-4 py-2.5">Inspector / Bureau</th>
+                <th className="px-4 py-2.5">Finding</th>
+                <th className="px-4 py-2.5">Next Re-audit</th>
+                <th className="px-5 py-2.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-8 text-center text-slate-400 italic">
-                    No inspections match the selected filters.
+                    No inspection records found matching criteria.
                   </td>
                 </tr>
               ) : (
-                filtered.map(insp => (
-                  <tr key={insp.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="px-5 py-3 whitespace-nowrap">
-                      <Link to={`/building/${insp.buildingId}`} className="font-bold text-slate-900 hover:text-blue-700">
+                filtered.map((insp) => (
+                  <tr key={insp.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-5 py-3 font-mono font-bold text-blue-700">
+                      <Link to={`/inspections/${insp.id}`} className="hover:underline">
+                        {insp.id}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Link to={`/building/${insp.buildingId}`} className="font-semibold text-slate-900 hover:text-blue-700 block">
                         {insp.buildingName || insp.buildingId}
                       </Link>
-                      <span className="font-mono text-[10px] text-slate-400 block">{insp.buildingId}</span>
+                      <span className="font-mono text-[10px] text-slate-400">{insp.buildingId}</span>
                     </td>
-
-                    <td className="px-4 py-3 whitespace-nowrap font-mono font-bold text-blue-700">
-                      {insp.id}
-                    </td>
-
-                    <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-800">
+                    <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
                       {insp.date}
                     </td>
-
-                    <td className="px-4 py-3 text-slate-700">
-                      {insp.inspector}
-                    </td>
-
-                    <td className="px-4 py-3 font-medium text-slate-800">
+                    <td className="px-4 py-3 text-slate-700 font-medium">
                       {insp.type}
                     </td>
-
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <StatusBadge status={insp.result} size="sm" />
+                    <td className="px-4 py-3 text-slate-600">
+                      {insp.inspector}
                     </td>
-
-                    <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <StatusBadge status={insp.result} type="inspection" />
+                    </td>
+                    <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
                       {insp.nextInspectionDate}
                     </td>
-
-                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                    <td className="px-5 py-3 whitespace-nowrap text-right">
                       <Link
                         to={`/inspections/${insp.id}`}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900"
+                        className="inline-flex items-center gap-1 text-blue-700 hover:underline font-semibold"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>View Detail</span>
+                        <span>View Dossier</span>
+                        <Eye className="w-3 h-3" />
                       </Link>
                     </td>
                   </tr>
@@ -209,10 +236,10 @@ export const InspectionsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal to Add Inspection */}
-      {buildings.length > 0 && (
+      {/* Modal */}
+      {isAddModalOpen && (
         <AddInspectionModal
-          buildingId={selectedBuildingId || buildings[0].id}
+          buildingId={selectedBuildingId || (buildings[0]?.id ?? '')}
           isOpen={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
           onSuccess={loadData}

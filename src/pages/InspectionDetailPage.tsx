@@ -18,7 +18,7 @@ import {
   Radio,
   ExternalLink
 } from 'lucide-react';
-import { inspectionService } from '../services/inspectionService';
+import { inspectionRepository, buildingRepository } from '../repositories';
 import type { InspectionRecord, BuildingRecord } from '../types/building';
 import { StatusBadge } from '../components/common/StatusBadge';
 
@@ -29,8 +29,13 @@ export const InspectionDetailPage: React.FC = () => {
 
   useEffect(() => {
     if (id) {
-      const found = inspectionService.getById(id);
-      setRecord(found || null);
+      const found = inspectionRepository.getById(id);
+      if (found) {
+        const building = buildingRepository.getById(found.buildingId);
+        setRecord({ ...found, building });
+      } else {
+        setRecord(null);
+      }
     }
     setLoading(false);
   }, [id]);

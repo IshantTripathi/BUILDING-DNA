@@ -1,19 +1,15 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { buildingService } from '../services/buildingService';
 import type { BuildingRecord } from '../types/building';
+import type { IBuildingRepository } from './types';
 
-export const buildingRepository = {
-  isCloudConnected(): boolean {
-    return isSupabaseConfigured();
-  },
-
+export const buildingRepository: IBuildingRepository = {
   getAll(): BuildingRecord[] {
-    // In demo mode or local fallback
     return buildingService.getAll();
   },
 
   async getAllAsync(): Promise<BuildingRecord[]> {
-    if (this.isCloudConnected() && supabase) {
+    if (isSupabaseConfigured() && supabase) {
       try {
         const { data, error } = await supabase
           .from('buildings')
@@ -21,7 +17,6 @@ export const buildingRepository = {
           .order('building_code', { ascending: true });
 
         if (!error && data && data.length > 0) {
-          // Map DB columns to BuildingRecord
           return data.map((b: any): BuildingRecord => ({
             id: b.building_code,
             name: b.name,
@@ -71,5 +66,9 @@ export const buildingRepository = {
 
   delete(id: string): boolean {
     return buildingService.delete(id);
+  },
+
+  getNextId(): string {
+    return buildingService.getNextId();
   }
 };

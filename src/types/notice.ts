@@ -22,6 +22,7 @@ export interface NoticeRecord {
   recommendedAction: string;
   status: NoticeStatus;
   createdAt: string;
+  dueDate?: string;
   resolvedAt?: string;
   assignedTo?: string; // Inspector name or ID
   resolutionNotes?: string;

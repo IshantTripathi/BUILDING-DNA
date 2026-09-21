@@ -3,6 +3,7 @@ import { BuildingStatus, InspectionResult } from '../../types/building';
 
 interface StatusBadgeProps {
   status: BuildingStatus | InspectionResult | string;
+  type?: string;
   size?: 'sm' | 'md' | 'lg';
   showDot?: boolean;
 }

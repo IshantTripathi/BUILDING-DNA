@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -16,7 +16,7 @@ import {
   User as UserIcon
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthProvider';
-import { noticeService } from '../../services/noticeService';
+import { noticeRepository } from '../../repositories';
 
 interface SidebarProps {
   onCloseMobile?: () => void;
@@ -26,12 +26,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const openNotices = noticeService.getOpen();
+  const [openNoticeCount, setOpenNoticeCount] = useState<number>(0);
+
+  useEffect(() => {
+    const notices = noticeRepository.getOpen();
+    setOpenNoticeCount(notices.length);
+  }, [location.pathname]);
 
   const navItems = [
     { label: 'Overview', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Buildings', path: '/buildings', icon: Building2 },
-    { label: 'Notices', path: '/notices', icon: AlertTriangle, badge: openNotices.length },
+    { label: 'Notices', path: '/notices', icon: AlertTriangle, badge: openNoticeCount },
     { label: 'Inspections', path: '/inspections', icon: ClipboardCheck },
     { label: 'Maintenance', path: '/maintenance', icon: Wrench },
     { label: 'Documents', path: '/documents', icon: FileText },
@@ -124,10 +129,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile }) => {
         <div className="p-2 bg-white rounded border border-slate-200 text-[11px] flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Radio className="w-3 h-3 text-emerald-600" />
-            <span className="text-slate-600 font-medium">Node: PIN-001</span>
+            <span className="text-slate-600 font-medium">Portable Node: PIN-001</span>
           </div>
-          <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-mono font-medium">
-            Ready
+          <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-mono font-medium" title="Portable inspection node reusable across buildings">
+            Demo Sensor
           </span>
         </div>
 

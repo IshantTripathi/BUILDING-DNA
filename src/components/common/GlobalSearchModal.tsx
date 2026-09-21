@@ -1,10 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Building2, ClipboardCheck, Wrench, X, ArrowRight } from 'lucide-react';
-import { buildingService } from '../../services/buildingService';
-import { inspectionService } from '../../services/inspectionService';
-import { maintenanceService } from '../../services/maintenanceService';
+import { Search, Building2, ClipboardCheck, Wrench, X, ArrowRight, AlertTriangle } from 'lucide-react';
+import { 
+  buildingRepository, 
+  inspectionRepository, 
+  maintenanceRepository, 
+  noticeRepository 
+} from '../../repositories';
 import type { BuildingRecord, InspectionRecord, MaintenanceRecord } from '../../types/building';
+import type { NoticeRecord } from '../../types/notice';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -19,12 +23,21 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
   const [buildings, setBuildings] = useState<BuildingRecord[]>([]);
   const [inspections, setInspections] = useState<InspectionRecord[]>([]);
   const [maintenance, setMaintenance] = useState<MaintenanceRecord[]>([]);
+  const [notices, setNotices] = useState<NoticeRecord[]>([]);
 
   useEffect(() => {
     if (isOpen) {
-      setBuildings(buildingService.getAll());
-      setInspections(inspectionService.getAll());
-      setMaintenance(maintenanceService.getAll());
+      Promise.all([
+        buildingRepository.getAll(),
+        inspectionRepository.getAll(),
+        maintenanceRepository.getAll(),
+        noticeRepository.getAll()
+      ]).then(([b, i, m, n]) => {
+        setBuildings(b);
+        setInspections(i);
+        setMaintenance(m);
+        setNotices(n);
+      });
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen]);
@@ -33,7 +46,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
-        // Toggle handled outside or emit
       }
       if (e.key === 'Escape' && isOpen) {
         onClose();
@@ -55,6 +67,16 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
         b.address.toLowerCase().includes(q) ||
         b.type.toLowerCase().includes(q)
       ).slice(0, 5)
+    : [];
+
+  const matchingNotices = q
+    ? notices.filter(n =>
+        n.id.toLowerCase().includes(q) ||
+        n.buildingId.toLowerCase().includes(q) ||
+        n.buildingName.toLowerCase().includes(q) ||
+        n.title.toLowerCase().includes(q) ||
+        n.description.toLowerCase().includes(q)
+      ).slice(0, 4)
     : [];
 
   const matchingInspections = q
@@ -81,7 +103,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
     navigate(path);
   };
 
-  const totalResults = matchingBuildings.length + matchingInspections.length + matchingMaintenance.length;
+  const totalResults = matchingBuildings.length + matchingNotices.length + matchingInspections.length + matchingMaintenance.length;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-start justify-center pt-16 sm:pt-24 p-4">
@@ -147,6 +169,48 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {b.type} • {b.location}
+                        </div>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-600 transition-colors" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Compliance Notices Section */}
+          {matchingNotices.length > 0 && (
+            <div className="py-2">
+              <div className="px-3 py-1 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                Compliance & Anomaly Notices ({matchingNotices.length})
+              </div>
+              <div className="space-y-1">
+                {matchingNotices.map(n => (
+                  <button
+                    key={n.id}
+                    onClick={() => handleSelect('/notices')}
+                    className="w-full text-left px-3 py-2 rounded-md hover:bg-slate-50 flex items-center justify-between group transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-7 h-7 rounded flex items-center justify-center shrink-0 border ${
+                        n.severity === 'Critical' 
+                          ? 'bg-rose-50 text-rose-700 border-rose-200' 
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                      }`}>
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <span>{n.title}</span>
+                          <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${
+                            n.severity === 'Critical' ? 'bg-rose-50 text-rose-800' : 'bg-amber-50 text-amber-800'
+                          }`}>
+                            {n.severity}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {n.buildingId} • {n.buildingName} • Status: {n.status}
                         </div>
                       </div>
                     </div>

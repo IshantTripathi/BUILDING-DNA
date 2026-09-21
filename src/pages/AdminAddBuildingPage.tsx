@@ -9,7 +9,7 @@ import {
   FileCheck,
   ArrowRight
 } from 'lucide-react';
-import { buildingService } from '../services/buildingService';
+import { buildingRepository } from '../repositories';
 import { BuildingType, BuildingCondition } from '../types/building';
 
 export const AdminAddBuildingPage: React.FC = () => {
@@ -39,7 +39,7 @@ export const AdminAddBuildingPage: React.FC = () => {
   const [registeredBuildingId, setRegisteredBuildingId] = useState<string | null>(null);
 
   useEffect(() => {
-    setNextId(buildingService.getNextId());
+    setNextId(buildingRepository.getNextId());
   }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -75,7 +75,7 @@ export const AdminAddBuildingPage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const created = buildingService.create({
+      const created = buildingRepository.create({
         name: name.trim(),
         type,
         location: city.trim(),
@@ -173,7 +173,7 @@ export const AdminAddBuildingPage: React.FC = () => {
                 setCity('');
                 setOwner('');
                 setDescription('');
-                setNextId(buildingService.getNextId());
+                setNextId(buildingRepository.getNextId());
               }}
               className="w-full sm:w-auto px-4 py-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded transition-colors"
             >

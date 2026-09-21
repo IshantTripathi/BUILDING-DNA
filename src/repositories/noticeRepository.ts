@@ -132,6 +132,94 @@ export const noticeRepository = {
     return updated;
   },
 
+  delete(id: string): boolean {
+    const list = this.getAll();
+    const norm = id.trim().toUpperCase();
+    const filtered = list.filter(n => n.id.toUpperCase() !== norm);
+    if (filtered.length === list.length) return false;
+    this.saveAll(filtered);
+    return true;
+  },
+
+  evaluatePortfolio(buildings: any[]): void {
+    const today = new Date().toISOString().split('T')[0];
+
+    buildings.forEach(b => {
+      // 1. Check Inspection Overdue & Fire Safety Overdue
+      if (b.inspections && b.inspections.length > 0) {
+        const latestInsp = b.inspections[0];
+        if (latestInsp.nextInspectionDate && latestInsp.nextInspectionDate < today) {
+          const isFire = latestInsp.type === 'Fire & Life Safety';
+          const triggerSource = isFire ? 'Fire Safety Overdue' : 'Inspection Overdue';
+          const title = isFire ? 'Fire safety inspection overdue' : 'Inspection overdue';
+          const type = isFire ? 'Fire & Life Safety' : 'Structural Compliance';
+
+          // Prevent duplicate if unresolved notice already exists
+          const existing = this.findUnresolved(b.id, triggerSource, latestInsp.id);
+          if (!existing) {
+            this.create({
+              buildingId: b.id,
+              buildingName: b.name,
+              type,
+              severity: 'Attention',
+              title,
+              description: `Building ${b.id} (${b.name}) has an overdue ${isFire ? 'fire & life safety' : 'statutory'} inspection scheduled for ${latestInsp.nextInspectionDate}.`,
+              triggerSource,
+              triggerRefId: latestInsp.id,
+              recommendedAction: isFire 
+                ? 'Mandate certified Fire Marshal on-site audit of suppression systems, wet risers, and emergency stairwell clearances.'
+                : 'Schedule a certified structural engineer for non-destructive condition audit.',
+              status: 'Open'
+            });
+          }
+        }
+      }
+
+      // 2. Check Maintenance Overdue
+      if (b.maintenance && b.maintenance.length > 0) {
+        const scheduledMnt = b.maintenance.find((m: any) => m.status === 'Scheduled' || m.status === 'In Progress');
+        if (scheduledMnt && scheduledMnt.nextCheckDate && scheduledMnt.nextCheckDate < today) {
+          const existing = this.findUnresolved(b.id, 'Maintenance Overdue', scheduledMnt.id);
+          if (!existing) {
+            this.create({
+              buildingId: b.id,
+              buildingName: b.name,
+              type: `${scheduledMnt.category} Maintenance`,
+              severity: 'Attention',
+              title: 'Maintenance overdue',
+              description: `Periodic maintenance work order (${scheduledMnt.description}) for ${b.name} lapsed on ${scheduledMnt.nextCheckDate}.`,
+              triggerSource: 'Maintenance Overdue',
+              triggerRefId: scheduledMnt.id,
+              recommendedAction: 'Contact registered contractor or facility management to verify completion or reschedule service.',
+              status: 'Open'
+            });
+          }
+        }
+      }
+    });
+  },
+
+  resolve(id: string, resolutionNotes: string): NoticeRecord | null {
+    const updated = this.update(id, {
+      status: 'Resolved',
+      resolvedAt: new Date().toISOString(),
+      resolutionNotes: resolutionNotes.trim()
+    });
+
+    return updated;
+  },
+
+  acknowledge(id: string): NoticeRecord | null {
+    return this.update(id, { status: 'Acknowledged' });
+  },
+
+  assign(id: string, inspectorName: string): NoticeRecord | null {
+    return this.update(id, {
+      status: 'In Progress',
+      assignedTo: inspectorName.trim()
+    });
+  },
+
   resetToDemo(): void {
     this.saveAll(INITIAL_NOTICES);
   }

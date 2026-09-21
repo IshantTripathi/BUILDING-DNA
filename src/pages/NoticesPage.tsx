@@ -10,10 +10,11 @@ import {
   CheckCircle2,
   Clock,
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  Download
 } from 'lucide-react';
-import { noticeService } from '../services/noticeService';
-import { buildingService } from '../services/buildingService';
+import { noticeRepository, buildingRepository } from '../repositories';
+import { exportToCSV } from '../utils/csvExport';
 import type { NoticeRecord, NoticeSeverity, NoticeStatus } from '../types/notice';
 import { NoticeDetailModal } from '../components/notices/NoticeDetailModal';
 import { TableSkeleton } from '../components/common/Skeletons';
@@ -28,17 +29,46 @@ export const NoticesPage: React.FC = () => {
   const [selectedNotice, setSelectedNotice] = useState<NoticeRecord | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
-  const loadNotices = () => {
-    // Run portfolio evaluation to capture any overdue audits without duplicates
-    const buildings = buildingService.getAll();
-    noticeService.evaluatePortfolio(buildings);
-    setNotices(noticeService.getAll());
-    setLoading(false);
+  const loadNotices = async () => {
+    setLoading(true);
+    try {
+      // Run portfolio evaluation to capture any overdue audits without duplicates
+      const buildings = await buildingRepository.getAll();
+      await noticeRepository.evaluatePortfolio(buildings);
+      const all = await noticeRepository.getAll();
+      setNotices(all);
+    } catch (err) {
+      console.error('Failed to load notices:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     loadNotices();
   }, []);
+
+  const handleExportCSV = () => {
+    exportToCSV(
+      'building-dna-compliance-notices',
+      filteredNotices,
+      [
+        { header: 'Notice ID', accessor: (n: NoticeRecord) => n.id },
+        { header: 'Building ID', accessor: (n: NoticeRecord) => n.buildingId },
+        { header: 'Building Name', accessor: (n: NoticeRecord) => n.buildingName },
+        { header: 'Severity', accessor: (n: NoticeRecord) => n.severity },
+        { header: 'Title', accessor: (n: NoticeRecord) => n.title },
+        { header: 'Description', accessor: (n: NoticeRecord) => n.description },
+        { header: 'Trigger Source', accessor: (n: NoticeRecord) => n.triggerSource },
+        { header: 'Status', accessor: (n: NoticeRecord) => n.status },
+        { header: 'Detected Date', accessor: (n: NoticeRecord) => new Date(n.createdAt).toLocaleDateString('en-IN') },
+        { header: 'Due Date', accessor: (n: NoticeRecord) => n.dueDate || 'N/A' },
+        { header: 'Assigned Officer', accessor: (n: NoticeRecord) => n.assignedTo || 'Unassigned' },
+        { header: 'Resolution Note', accessor: (n: NoticeRecord) => n.resolutionNotes || '' },
+        { header: 'Resolved At', accessor: (n: NoticeRecord) => n.resolvedAt ? new Date(n.resolvedAt).toLocaleDateString('en-IN') : '' }
+      ]
+    );
+  };
 
   const filteredNotices = notices.filter(n => {
     if (statusFilter !== 'All' && n.status !== statusFilter) return false;
@@ -74,13 +104,22 @@ export const NoticesPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={loadNotices}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded shadow-2xs transition-colors shrink-0"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-          <span>Run Check & Refresh</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded shadow-2xs transition-colors shrink-0"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export CSV</span>
+          </button>
+          <button
+            onClick={loadNotices}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded shadow-2xs transition-colors shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+            <span>Run Check & Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI Pills */}

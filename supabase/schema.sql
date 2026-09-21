@@ -14,7 +14,7 @@ create table if not exists public.profiles (
   full_name text not null,
   email text not null,
   organization text default 'Municipal Authority',
-  role text not null check (role in ('Administrator', 'Inspector')),
+  role text not null default 'Inspector' check (role in ('Administrator', 'Inspector', 'Manager')),
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -40,7 +40,7 @@ create table if not exists public.buildings (
   status text not null default 'Good' check (status in ('Good', 'Attention Required', 'Critical')),
   condition text not null default 'Good' check (condition in ('Good', 'Fair', 'Poor', 'Critical')),
   structural_health_score integer default 88 check (structural_health_score between 0 and 100),
-  risk_rating text default 'Low' check (risk_rating in ('Low', 'Moderate', 'High', 'Severe')),
+  risk_rating text default 'Low' check (risk_rating in ('Low', 'Moderate', 'Elevated')),
   maintenance_status text default 'Good' check (maintenance_status in ('Good', 'Needs Attention', 'Fair')),
   inspection_status text default 'Up to Date' check (inspection_status in ('Up to Date', 'Due Soon', 'Overdue')),
   total_area_sq_ft numeric,
@@ -50,7 +50,6 @@ create table if not exists public.buildings (
   updated_at timestamptz default now()
 );
 
--- Index on building_code for fast lookups (QR code scans)
 create index if not exists idx_buildings_code on public.buildings(building_code);
 create index if not exists idx_buildings_status on public.buildings(status);
 
@@ -69,13 +68,15 @@ create table if not exists public.inspections (
   observations text not null,
   recommended_action text,
   next_inspection_date date not null,
+  checklist_data jsonb default '{}'::jsonb,
   vibration_rms numeric,
   tilt_angle_deg numeric,
   ambient_temp_c numeric,
   relative_humidity_pct numeric,
   concrete_microstrain numeric,
   device_id text,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
 
 create index if not exists idx_inspections_building on public.inspections(building_id);
@@ -96,7 +97,8 @@ create table if not exists public.maintenance (
   next_check_date date,
   contractor text,
   created_by uuid references public.profiles(id),
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
 
 create index if not exists idx_maintenance_building on public.maintenance(building_id);
@@ -168,6 +170,8 @@ create table if not exists public.notices (
   id uuid default gen_random_uuid() primary key,
   notice_code text not null unique, -- e.g. "NOT-2026-001"
   building_id uuid references public.buildings(id) on delete cascade not null,
+  inspection_id uuid references public.inspections(id) on delete set null,
+  sensor_session_id uuid references public.sensor_sessions(id) on delete set null,
   type text not null,
   severity text not null check (severity in ('Critical', 'Attention')),
   title text not null,
@@ -178,8 +182,9 @@ create table if not exists public.notices (
   status text not null default 'Open' check (status in ('Open', 'Acknowledged', 'In Progress', 'Resolved')),
   assigned_to uuid references public.profiles(id),
   created_at timestamptz default now(),
+  acknowledged_at timestamptz,
   resolved_at timestamptz,
-  resolution_notes text
+  resolution_note text
 );
 
 create index if not exists idx_notices_building on public.notices(building_id);
@@ -187,7 +192,44 @@ create index if not exists idx_notices_status on public.notices(status);
 create index if not exists idx_notices_severity on public.notices(severity);
 
 -- ------------------------------------------------------------------------------
--- 8. DOCUMENTS (Statutory Clearances & Blueprints Metadata)
+-- 8. ASSIGNMENTS (Field Inspections & Remedial Directives)
+-- ------------------------------------------------------------------------------
+create table if not exists public.assignments (
+  id uuid default gen_random_uuid() primary key,
+  notice_id uuid references public.notices(id) on delete cascade,
+  building_id uuid references public.buildings(id) on delete cascade not null,
+  assigned_to uuid references public.profiles(id) not null,
+  assigned_by uuid references public.profiles(id) not null,
+  due_date date not null,
+  status text not null default 'Pending' check (status in ('Pending', 'In Progress', 'Completed')),
+  notes text,
+  created_at timestamptz default now(),
+  completed_at timestamptz
+);
+
+create index if not exists idx_assignments_assigned_to on public.assignments(assigned_to);
+create index if not exists idx_assignments_building on public.assignments(building_id);
+
+-- ------------------------------------------------------------------------------
+-- 9. ACTIVITY LOGS (Immutable Civic Audit Trail)
+-- ------------------------------------------------------------------------------
+create table if not exists public.activity_logs (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references public.profiles(id),
+  building_id text not null,
+  action text not null,
+  entity_type text not null,
+  entity_id text,
+  description text not null,
+  actor text not null,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_activity_logs_building on public.activity_logs(building_id);
+create index if not exists idx_activity_logs_created on public.activity_logs(created_at desc);
+
+-- ------------------------------------------------------------------------------
+-- 10. DOCUMENTS (Statutory Clearances & Blueprints Metadata)
 -- ------------------------------------------------------------------------------
 create table if not exists public.documents (
   id uuid default gen_random_uuid() primary key,
@@ -218,9 +260,11 @@ alter table public.lifecycle_events enable row level security;
 alter table public.sensor_sessions enable row level security;
 alter table public.sensor_readings enable row level security;
 alter table public.notices enable row level security;
+alter table public.assignments enable row level security;
+alter table public.activity_logs enable row level security;
 alter table public.documents enable row level security;
 
--- Helper functions to evaluate user roles
+-- Helper security functions
 create or replace function public.is_admin()
 returns boolean language sql security definer as $$
   select exists (
@@ -237,9 +281,17 @@ returns boolean language sql security definer as $$
   );
 $$;
 
+create or replace function public.is_manager()
+returns boolean language sql security definer as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and (role = 'Manager' or role = 'Administrator')
+  );
+$$;
+
 -- 1. Profiles Policies
-create policy "Users can view their own profile" on public.profiles
-  for select using (auth.uid() = id or public.is_admin());
+create policy "Users can view profiles" on public.profiles
+  for select using (auth.role() = 'authenticated');
 
 create policy "Users can update their own profile" on public.profiles
   for update using (auth.uid() = id);
@@ -252,18 +304,17 @@ create policy "Administrators can insert profiles" on public.profiles
 create policy "Anyone can view buildings publicly" on public.buildings
   for select using (true);
 
--- Authenticated modifications
-create policy "Inspectors and Admins can insert buildings" on public.buildings
-  for insert with check (public.is_inspector());
+create policy "Admins and Managers can insert buildings" on public.buildings
+  for insert with check (public.is_admin() or public.is_manager());
 
-create policy "Inspectors and Admins can update buildings" on public.buildings
-  for update using (public.is_inspector());
+create policy "Admins, Inspectors, and Managers can update buildings" on public.buildings
+  for update using (public.is_inspector() or public.is_manager());
 
 create policy "Admins can delete buildings" on public.buildings
   for delete using (public.is_admin());
 
 -- 3. Inspections Policies
-create policy "Public can view passed inspection summaries" on public.inspections
+create policy "Public can view passed inspections" on public.inspections
   for select using (true);
 
 create policy "Inspectors and Admins can create inspections" on public.inspections
@@ -276,8 +327,8 @@ create policy "Inspectors and Admins can update inspections" on public.inspectio
 create policy "Authenticated users can view maintenance" on public.maintenance
   for select using (auth.role() = 'authenticated');
 
-create policy "Inspectors and Admins can manage maintenance" on public.maintenance
-  for all using (public.is_inspector());
+create policy "Managers and Admins can manage maintenance" on public.maintenance
+  for all using (public.is_manager() or public.is_admin());
 
 -- 5. Lifecycle Events Policies
 create policy "Anyone can view lifecycle events" on public.lifecycle_events
@@ -303,10 +354,30 @@ create policy "Inspectors and Admins can insert readings" on public.sensor_readi
 create policy "Authenticated staff can view notices" on public.notices
   for select using (auth.role() = 'authenticated');
 
-create policy "Inspectors and Admins can manage notices" on public.notices
-  for all using (public.is_inspector());
+create policy "Inspectors, Managers, and Admins can update notices" on public.notices
+  for update using (auth.role() = 'authenticated');
 
--- 8. Documents Policies
+create policy "Admins and Inspectors can create notices" on public.notices
+  for insert with check (public.is_inspector());
+
+-- 8. Assignments Policies
+create policy "Authenticated staff can view assignments" on public.assignments
+  for select using (auth.role() = 'authenticated');
+
+create policy "Admins can manage assignments" on public.assignments
+  for all using (public.is_admin());
+
+create policy "Inspectors can update their assigned tasks" on public.assignments
+  for update using (assigned_to = auth.uid());
+
+-- 9. Activity Logs Policies
+create policy "Authenticated staff can view audit logs" on public.activity_logs
+  for select using (auth.role() = 'authenticated');
+
+create policy "System can insert audit logs" on public.activity_logs
+  for insert with check (auth.role() = 'authenticated');
+
+-- 10. Documents Policies
 create policy "Anyone can view public documents" on public.documents
   for select using (visibility = 'Public' or auth.role() = 'authenticated');
 

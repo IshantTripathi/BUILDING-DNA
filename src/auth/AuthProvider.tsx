@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { activityService } from '../services/activityService';
 
-export type UserRole = 'Administrator' | 'Inspector';
+export type UserRole = 'Administrator' | 'Inspector' | 'Manager';
 
 export interface UserProfile {
   id: string;

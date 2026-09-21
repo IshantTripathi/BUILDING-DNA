@@ -12,8 +12,8 @@ import {
   Shield,
   Download
 } from 'lucide-react';
-import { documentService } from '../services/documentService';
-import { buildingService } from '../services/buildingService';
+import { documentRepository, buildingRepository } from '../repositories';
+import { exportToCSV } from '../utils/csvExport';
 import type { DigitalDocument, DocumentType, BuildingRecord } from '../types/building';
 import { DocumentViewerModal } from '../components/common/DocumentViewerModal';
 
@@ -29,6 +29,7 @@ const DOC_TYPES: DocumentType[] = [
 export const DocumentsPage: React.FC = () => {
   const [documents, setDocuments] = useState<DigitalDocument[]>([]);
   const [buildings, setBuildings] = useState<BuildingRecord[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('All');
   const [visibilityFilter, setVisibilityFilter] = useState<string>('All');
@@ -47,18 +48,47 @@ export const DocumentsPage: React.FC = () => {
   const [uploadRef, setUploadRef] = useState('');
   const [uploadVisibility, setUploadVisibility] = useState<'Public' | 'Internal'>('Public');
 
-  const loadData = () => {
-    setDocuments(documentService.getAll());
-    const bList = buildingService.getAll();
-    setBuildings(bList);
-    if (bList.length > 0 && !uploadBuildingId) {
-      setUploadBuildingId(bList[0].id);
+  const loadData = async () => {
+    try {
+      const [docs, bList] = await Promise.all([
+        documentRepository.getAll(),
+        buildingRepository.getAll()
+      ]);
+      setDocuments(docs);
+      setBuildings(bList);
+      if (bList.length > 0 && !uploadBuildingId) {
+        setUploadBuildingId(bList[0].id);
+      }
+    } catch (err) {
+      console.error('Error loading documents:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
     loadData();
   }, []);
+
+  const handleExportCSV = () => {
+    exportToCSV(
+      'building-dna-documents',
+      filtered,
+      [
+        { header: 'Document ID', accessor: (d: DigitalDocument) => d.id },
+        { header: 'Document Title', accessor: (d: DigitalDocument) => d.name },
+        { header: 'Building ID', accessor: (d: DigitalDocument) => d.buildingId },
+        { header: 'Building Name', accessor: (d: DigitalDocument) => d.buildingName || '' },
+        { header: 'Category', accessor: (d: DigitalDocument) => d.type },
+        { header: 'Issue Date', accessor: (d: DigitalDocument) => d.issueDate },
+        { header: 'Issuing Authority', accessor: (d: DigitalDocument) => d.issuingAuthority },
+        { header: 'Reference No', accessor: (d: DigitalDocument) => d.referenceNumber },
+        { header: 'Visibility', accessor: (d: DigitalDocument) => d.visibility },
+        { header: 'File Size', accessor: (d: DigitalDocument) => d.fileSize },
+        { header: 'Verified', accessor: (d: DigitalDocument) => d.verified ? 'Yes' : 'No' }
+      ]
+    );
+  };
 
   const filtered = useMemo(() => {
     return documents.filter(d => {
@@ -85,11 +115,11 @@ export const DocumentsPage: React.FC = () => {
     setIsViewerOpen(true);
   };
 
-  const handleUploadSubmit = (e: React.FormEvent) => {
+  const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!uploadName.trim() || !uploadBuildingId) return;
 
-    documentService.add(uploadBuildingId, {
+    documentRepository.create(uploadBuildingId, {
       name: uploadName.trim(),
       type: uploadType,
       issueDate: new Date().toISOString().split('T')[0],
@@ -120,13 +150,22 @@ export const DocumentsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => setIsUploadOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-xs transition-colors self-start sm:self-auto"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Upload Document Record</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded shadow-2xs transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export CSV</span>
+          </button>
+          <button
+            onClick={() => setIsUploadOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-xs transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Upload Document Record</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}

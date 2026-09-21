@@ -11,8 +11,7 @@ import {
   ShieldCheck,
   AlertCircle
 } from 'lucide-react';
-import { sensorService } from '../../services/sensorService';
-import { noticeService } from '../../services/noticeService';
+import { sensorRepository } from '../../repositories';
 import type { BuildingRecord, SensorSession } from '../../types/building';
 
 interface SensorNodeWidgetProps {
@@ -48,8 +47,8 @@ export const SensorNodeWidget: React.FC<SensorNodeWidgetProps> = ({
         setProgress(prev => {
           if (prev >= 90) {
             clearInterval(interval);
-            // Generate session
-            const session = sensorService.createSession({
+            // Generate session via repository (which applies centralized prototype thresholds)
+            const session = sensorRepository.createSession({
               buildingId: building.id,
               buildingName: building.name,
               deviceId,
@@ -69,7 +68,6 @@ export const SensorNodeWidget: React.FC<SensorNodeWidgetProps> = ({
 
   const handleConfirmSave = () => {
     if (!capturedSession) return;
-    noticeService.checkSensorSession(capturedSession, building.name);
     onSessionSaved(capturedSession);
     setStep('completed');
   };
@@ -123,8 +121,8 @@ export const SensorNodeWidget: React.FC<SensorNodeWidgetProps> = ({
                   onChange={e => setDeviceId(e.target.value)}
                   className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded font-mono text-slate-900"
                 >
-                  <option value="PIN-001">PIN-001 (Rev 2 - Calibrated)</option>
-                  <option value="PIN-002">PIN-002 (Rev 2 - Calibrated)</option>
+                  <option value="PIN-001">PIN-001 (Portable Node - Demo Sensor)</option>
+                  <option value="PIN-002">PIN-002 (Portable Node - Demo Sensor)</option>
                 </select>
               </div>
 
@@ -247,9 +245,14 @@ export const SensorNodeWidget: React.FC<SensorNodeWidgetProps> = ({
               </div>
             </div>
 
-            <div className="text-[11px] text-slate-600 bg-slate-50 p-2.5 rounded border border-slate-200">
-              <span className="font-medium text-slate-800">Threshold Compliance: </span>
-              {capturedSession.statusMessage}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600 space-y-1">
+              <div>
+                <span className="font-semibold text-slate-800">Threshold Compliance: </span>
+                {capturedSession.statusMessage}
+              </div>
+              <p className="text-[10px] text-slate-400 italic">
+                Notice: Sensor readings are indicative prototype metrics and do not replace a certified structural inspection.
+              </p>
             </div>
 
             <div className="pt-3 border-t border-slate-200 flex items-center justify-between">

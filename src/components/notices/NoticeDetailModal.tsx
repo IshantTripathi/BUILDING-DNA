@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   X, 
@@ -10,10 +10,12 @@ import {
   CheckCircle2, 
   Clock, 
   ExternalLink,
-  ShieldAlert
+  ShieldAlert,
+  UserCheck
 } from 'lucide-react';
 import type { NoticeRecord } from '../../types/notice';
-import { noticeService } from '../../services/noticeService';
+import { noticeRepository, profileRepository, assignmentRepository, activityRepository } from '../../repositories';
+import { useAuth } from '../../auth';
 
 interface NoticeDetailModalProps {
   notice: NoticeRecord | null;
@@ -28,21 +30,53 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
   onClose,
   onNoticeUpdated
 }) => {
+  const { user } = useAuth();
+  const inspectors = profileRepository.getInspectors();
+
+  const defaultDueDate = new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().split('T')[0];
+  const today = new Date().toISOString().split('T')[0];
+
   const [resolutionNotes, setResolutionNotes] = useState('');
-  const [assigneeName, setAssigneeName] = useState('');
+  const [resolutionDate, setResolutionDate] = useState(today);
+  const [resolvedBy, setResolvedBy] = useState(user ? user.fullName : 'Municipal Audit Officer');
+
+  const [assigneeName, setAssigneeName] = useState(inspectors[0]?.fullName || 'Pooja Verma');
+  const [dueDate, setDueDate] = useState(defaultDueDate);
+  const [assignmentNotes, setAssignmentNotes] = useState('');
+
   const [showResolveInput, setShowResolveInput] = useState(false);
   const [showAssignInput, setShowAssignInput] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setResolvedBy(user.fullName);
+    }
+  }, [user]);
 
   if (!isOpen || !notice) return null;
 
   const handleAcknowledge = () => {
-    noticeService.acknowledge(notice.id);
+    noticeRepository.acknowledge(notice.id);
+    activityRepository.log({
+      type: 'notice_updated',
+      buildingId: notice.buildingId,
+      buildingName: notice.buildingName,
+      description: `Notice ${notice.id} acknowledged by ${user ? user.fullName : 'Municipal Staff'}`,
+      actor: user ? user.fullName : 'Municipal Staff'
+    });
     onNoticeUpdated();
     onClose();
   };
 
   const handleMarkInProgress = () => {
-    noticeService.markInProgress(notice.id);
+    noticeRepository.update(notice.id, { status: 'In Progress' });
+    activityRepository.log({
+      type: 'notice_updated',
+      buildingId: notice.buildingId,
+      buildingName: notice.buildingName,
+      description: `Notice ${notice.id} status transitioned to In Progress`,
+      actor: user ? user.fullName : 'Municipal Staff'
+    });
     onNoticeUpdated();
     onClose();
   };
@@ -50,7 +84,21 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
   const handleAssignSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!assigneeName.trim()) return;
-    noticeService.assign(notice.id, assigneeName.trim());
+
+    noticeRepository.assign(notice.id, assigneeName.trim());
+
+    // Record formal assignment in repository
+    assignmentRepository.create({
+      noticeId: notice.id,
+      buildingId: notice.buildingId,
+      buildingName: notice.buildingName,
+      assignedTo: assigneeName.trim(),
+      assignedBy: user ? user.fullName : 'Administrator',
+      dueDate,
+      status: 'Pending',
+      notes: assignmentNotes.trim() || undefined
+    });
+
     setShowAssignInput(false);
     onNoticeUpdated();
     onClose();
@@ -59,7 +107,24 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
   const handleResolveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!resolutionNotes.trim()) return;
-    noticeService.resolve(notice.id, resolutionNotes.trim());
+
+    noticeRepository.resolve(notice.id, resolutionNotes.trim());
+
+    // Complete any pending assignments for this notice
+    const assignments = assignmentRepository.getByNoticeId(notice.id);
+    assignments.forEach(asg => {
+      assignmentRepository.updateStatus(asg.id, 'Completed');
+    });
+
+    // Record audit log entry
+    activityRepository.log({
+      type: 'notice_resolved',
+      buildingId: notice.buildingId,
+      buildingName: notice.buildingName,
+      description: `Notice ${notice.id} resolved on ${resolutionDate}: "${resolutionNotes.trim()}"`,
+      actor: resolvedBy.trim() || 'Municipal Auditor'
+    });
+
     setShowResolveInput(false);
     onNoticeUpdated();
     onClose();
@@ -106,97 +171,152 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 space-y-4 text-xs">
-          {/* Associated Building */}
+          {/* Building Identification */}
           <div className="p-3 bg-slate-50 rounded border border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-slate-500" />
+              <Building2 className="w-4 h-4 text-blue-700" />
               <div>
-                <span className="font-semibold text-slate-900">{notice.buildingName}</span>
-                <span className="text-[11px] font-mono text-slate-500 ml-2">({notice.buildingId})</span>
+                <span className="font-bold text-slate-900 block">{notice.buildingName}</span>
+                <span className="font-mono text-[10px] text-slate-500">{notice.buildingId}</span>
               </div>
             </div>
             <Link
               to={`/building/${notice.buildingId}`}
-              onClick={onClose}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+              className="text-[11px] font-semibold text-blue-700 hover:underline flex items-center gap-1"
             >
-              <span>View Building</span>
+              <span>View Asset</span>
               <ExternalLink className="w-3 h-3" />
             </Link>
           </div>
 
-          {/* Trigger & Timestamp Meta */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-slate-500">
+          {/* Trigger Context */}
+          <div className="grid grid-cols-2 gap-3 text-[11px]">
             <div>
-              <span className="block text-slate-400">Trigger Source:</span>
-              <span className="font-semibold text-slate-700">{notice.triggerSource}</span>
+              <span className="text-slate-400 block">Trigger Source</span>
+              <span className="font-semibold text-slate-800">{notice.triggerSource}</span>
             </div>
             <div>
-              <span className="block text-slate-400">Date Detected:</span>
-              <span className="font-mono text-slate-700">{new Date(notice.createdAt).toLocaleDateString('en-IN')}</span>
-            </div>
-            <div>
-              <span className="block text-slate-400">Assigned Inspector:</span>
-              <span className="font-medium text-slate-700">{notice.assignedTo || 'Unassigned'}</span>
+              <span className="text-slate-400 block">Created Timestamp</span>
+              <span className="font-mono text-slate-800">
+                {new Date(notice.createdAt).toLocaleString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}
+              </span>
             </div>
           </div>
 
-          {/* Detailed Observations */}
+          {/* Description */}
           <div>
-            <span className="font-semibold text-slate-800 block mb-1">Issue Description</span>
-            <div className="p-3 bg-white rounded border border-slate-200 text-slate-700 leading-relaxed">
+            <span className="font-semibold text-slate-700 block mb-1">Issue Description</span>
+            <div className="p-3 bg-slate-50 rounded border border-slate-200 text-slate-800 leading-relaxed font-normal">
               {notice.description}
             </div>
           </div>
 
           {/* Recommended Action */}
           <div>
-            <span className="font-semibold text-slate-800 block mb-1">Recommended Municipal Action</span>
-            <div className="p-3 bg-blue-50/50 rounded border border-blue-100 text-slate-700 leading-relaxed">
+            <span className="font-semibold text-slate-700 block mb-1">Recommended Municipal Directive</span>
+            <div className="p-3 bg-blue-50/50 rounded border border-blue-200 text-blue-900 leading-relaxed font-normal">
               {notice.recommendedAction}
             </div>
           </div>
 
-          {/* Resolution info if resolved */}
+          {/* Current Assignee */}
+          {notice.assignedTo && (
+            <div className="p-2.5 bg-slate-50 rounded border border-slate-200 flex items-center justify-between text-[11px]">
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-slate-500" />
+                <span className="text-slate-600">Assigned Inspector:</span>
+                <span className="font-semibold text-slate-900">{notice.assignedTo}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Resolution Record */}
           {notice.status === 'Resolved' && notice.resolutionNotes && (
-            <div className="p-3 bg-emerald-50 rounded border border-emerald-200 text-emerald-900">
-              <span className="font-bold block mb-1">Resolution Summary</span>
-              <p className="text-slate-700">{notice.resolutionNotes}</p>
+            <div className="p-3 bg-emerald-50 rounded border border-emerald-200 space-y-1">
+              <div className="flex items-center gap-1.5 text-emerald-800 font-semibold text-[11px]">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Resolved & Certified</span>
+              </div>
+              <p className="text-emerald-900 text-xs">{notice.resolutionNotes}</p>
               {notice.resolvedAt && (
-                <span className="text-[10px] text-slate-400 mt-1 block">
-                  Resolved on: {new Date(notice.resolvedAt).toLocaleString('en-IN')}
-                </span>
+                <div className="text-[10px] text-emerald-700 font-mono pt-1">
+                  Resolved on {new Date(notice.resolvedAt).toLocaleDateString()}
+                </div>
               )}
             </div>
           )}
 
           {/* Assign Inspector Input Drawer */}
           {showAssignInput && (
-            <form onSubmit={handleAssignSubmit} className="p-3 bg-slate-50 rounded border border-slate-300 space-y-2">
-              <label className="block font-semibold text-slate-800 text-[11px]">
-                Assign Inspector Name
-              </label>
-              <div className="flex gap-2">
+            <form onSubmit={handleAssignSubmit} className="p-3.5 bg-slate-50 rounded border border-slate-300 space-y-3">
+              <h4 className="font-bold text-slate-800 text-xs">Assign Inspector & Directive</h4>
+              
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 text-[11px] mb-1">
+                    Select Empanelled Inspector *
+                  </label>
+                  <select
+                    value={assigneeName}
+                    onChange={e => setAssigneeName(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900 font-medium"
+                  >
+                    {inspectors.map(insp => (
+                      <option key={insp.id} value={insp.fullName}>
+                        {insp.fullName} ({insp.organization})
+                      </option>
+                    ))}
+                    <option value="Er. Sunil Kumar">Er. Sunil Kumar (Municipal Structural Cell)</option>
+                    <option value="Capt. R. Deshmukh">Capt. R. Deshmukh (Fire Safety Unit)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 text-[11px] mb-1">
+                    Due Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={dueDate}
+                    onChange={e => setDueDate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 text-[11px] mb-1">
+                  Assignment Instructions / Directives
+                </label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. Vikram Sethi, Lead Auditor"
-                  value={assigneeName}
-                  onChange={e => setAssigneeName(e.target.value)}
-                  className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded text-xs"
+                  placeholder="e.g. Conduct non-destructive ultrasound scan and check shear core"
+                  value={assignmentNotes}
+                  onChange={e => setAssignmentNotes(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900"
                 />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 bg-blue-700 text-white rounded font-semibold text-xs hover:bg-blue-800"
-                >
-                  Save
-                </button>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowAssignInput(false)}
-                  className="px-2 py-1.5 bg-slate-200 text-slate-700 rounded text-xs"
+                  className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded text-xs font-medium hover:bg-slate-300"
                 >
                   Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 bg-blue-700 text-white rounded font-semibold text-xs hover:bg-blue-800 shadow-xs"
+                >
+                  Confirm Assignment
                 </button>
               </div>
             </form>
@@ -204,29 +324,62 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
 
           {/* Resolve Notes Input Drawer */}
           {showResolveInput && (
-            <form onSubmit={handleResolveSubmit} className="p-3 bg-slate-50 rounded border border-slate-300 space-y-2">
-              <label className="block font-semibold text-slate-800 text-[11px]">
-                Resolution & Corrective Work Order Notes *
-              </label>
-              <textarea
-                required
-                rows={3}
-                placeholder="Document remedial work executed, re-inspection clearance date, or verified permit clearance..."
-                value={resolutionNotes}
-                onChange={e => setResolutionNotes(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-xs"
-              />
-              <div className="flex justify-end gap-2">
+            <form onSubmit={handleResolveSubmit} className="p-3.5 bg-slate-50 rounded border border-slate-300 space-y-3">
+              <h4 className="font-bold text-slate-800 text-xs">Record Notice Resolution</h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 text-[11px] mb-1">
+                    Resolution Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={resolutionDate}
+                    onChange={e => setResolutionDate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 text-[11px] mb-1">
+                    Resolved By (Authorized Officer) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={resolvedBy}
+                    onChange={e => setResolvedBy(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs text-slate-900 font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 text-[11px] mb-1">
+                  Resolution & Remedial Action Notes *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  placeholder="Document remedial work executed, re-inspection clearance date, or verified permit clearance..."
+                  value={resolutionNotes}
+                  onChange={e => setResolutionNotes(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded text-xs text-slate-900"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowResolveInput(false)}
-                  className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded text-xs font-medium"
+                  className="px-3 py-1.5 bg-slate-200 text-slate-700 rounded text-xs font-medium hover:bg-slate-300"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-emerald-700 text-white rounded font-semibold text-xs hover:bg-emerald-800"
+                  className="px-4 py-1.5 bg-emerald-700 text-white rounded font-semibold text-xs hover:bg-emerald-800 shadow-xs"
                 >
                   Confirm Resolution
                 </button>
@@ -236,7 +389,7 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
         </div>
 
         {/* Modal Footer Controls */}
-        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
           <div className="text-[11px] text-slate-400">
             Status: <strong>{notice.status}</strong>
           </div>
@@ -245,7 +398,7 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
             {notice.status === 'Open' && (
               <button
                 onClick={handleAcknowledge}
-                className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold text-xs"
+                className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold text-xs shadow-2xs"
               >
                 Acknowledge
               </button>
@@ -254,24 +407,30 @@ export const NoticeDetailModal: React.FC<NoticeDetailModalProps> = ({
             {notice.status !== 'Resolved' && (
               <>
                 <button
-                  onClick={() => setShowAssignInput(true)}
-                  className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold text-xs"
+                  onClick={() => {
+                    setShowAssignInput(true);
+                    setShowResolveInput(false);
+                  }}
+                  className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold text-xs shadow-2xs"
                 >
-                  Assign
+                  Assign Inspector
                 </button>
 
                 {notice.status !== 'In Progress' && (
                   <button
                     onClick={handleMarkInProgress}
-                    className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold text-xs"
+                    className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 font-semibold text-xs shadow-2xs"
                   >
                     Mark In Progress
                   </button>
                 )}
 
                 <button
-                  onClick={() => setShowResolveInput(true)}
-                  className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-semibold text-xs"
+                  onClick={() => {
+                    setShowResolveInput(true);
+                    setShowAssignInput(false);
+                  }}
+                  className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded font-semibold text-xs shadow-xs"
                 >
                   Resolve Notice
                 </button>
