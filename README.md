@@ -5,7 +5,7 @@
 ---
 
 ## Key Capabilities
-
+ 
 - **Digital Building Identity**: Unique Building IDs (e.g. `BLD-0001`) with public QR code profiles (`/p/:buildingId`) accessible to citizens, tenants, and first responders without login.
 - **Municipal Notice & Action System**: Automated trigger engine that detects non-compliance across 5 distinct municipal rules:
   1. *Inspection Overdue*: Automatically flags buildings with overdue annual or structural reviews.
