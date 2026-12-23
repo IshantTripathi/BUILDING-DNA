@@ -1,6 +1,6 @@
 # Building DNA (Civic Infrastructure Lifecycle & Inspection Platform)
 
-**Building DNA** is a production-grade digital identity, structural monitoring, and lifecycle management platform for civic and municipal infrastructure. Every structure in the registry receives a permanent **Digital Building Passport**, complete with an immutable identifier, public QR verification code, verified construction history, inspection logs, preventive maintenance records, and sensor session telemetry.
+**Building DNA** is a production-grade digital identity, structural monitoring, and lifecycle management platform for civic and municipal infrastructure. Every structure in the registry receives a permanent **Digital Building Passport**, complete with an immutable identifier, public QR verification code, verified construction history, inspection logs, preventive maintenance records, and sensor session telemetry. 
 
 --- 
   
