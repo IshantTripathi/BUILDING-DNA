@@ -3,7 +3,7 @@
 **Building DNA** is a production-grade digital identity, structural monitoring, and lifecycle management platform for civic and municipal infrastructure. Every structure in the registry receives a permanent **Digital Building Passport**, complete with an immutable identifier, public QR verification code, verified construction history, inspection logs, preventive maintenance records, and sensor session telemetry.
 
 ---
-
+ 
 ## Key Capabilities
  
 - **Digital Building Identity**: Unique Building IDs (e.g. `BLD-0001`) with public QR code profiles (`/p/:buildingId`) accessible to citizens, tenants, and first responders without login.
